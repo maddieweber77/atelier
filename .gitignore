@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+
+# next.js
+.next/
+out/
+
+# production
+build/
+
+# env files
+.env
+.env.local
+.env.production.local
+
+# debug
+npm-debug.log*
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# misc
+.DS_Store
+
+# claude code local settings
+.claude/settings.local.json
+
+# prisma
+prisma/migrations/dev/
+
+# planning docs (don't commit scratch files)
+sleepy-saturday-order-platform-architecture.md
+claude.local.md
+notes/

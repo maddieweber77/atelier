@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  /* Atelier brand palette */
+  --color-navy: #0A013E;
+  --color-blue: #4B8BC9;
+  --color-lavender: #c5b6ef;
+  --color-periwinkle: #B6CCF0;
+  --color-taupe: #d4c2b4;
+  --color-cream: #fffaf1;
+  --color-white: #ffffff;
+
+  /* Derived shades */
+  --color-navy-light: #1a1360;
+  --color-navy-50: #f0eff8;
+  --color-navy-100: #dddaf0;
+  --color-lavender-light: #e0d8f7;
+  --color-lavender-50: #f3f0fc;
+  --color-periwinkle-light: #d4e2f7;
+  --color-periwinkle-50: #eef3fb;
+  --color-taupe-light: #e8ddd4;
+  --color-taupe-50: #f5f1ed;
+  --color-cream-dark: #f5efe5;
+
+  /* Neutral scale — warm gray tinted toward taupe */
+  --color-neutral-50: #faf8f5;
+  --color-neutral-100: #f0ece6;
+  --color-neutral-200: #e0dbd3;
+  --color-neutral-300: #c9c1b6;
+  --color-neutral-400: #a69d90;
+  --color-neutral-500: #847a6d;
+  --color-neutral-600: #655d53;
+  --color-neutral-700: #4a443c;
+  --color-neutral-800: #322d28;
+  --color-neutral-900: #1c1915;
+
+  /* Status colors — muted to fit the palette */
+  --color-status-success: #5a7a5a;
+  --color-status-warning: #b8963e;
+  --color-status-error: #a65454;
+  --color-status-info: #4B8BC9;
+
+  /* Typography — fonts set via CSS variables from next/font in layout.tsx */
+  --font-serif: var(--font-playfair), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Spacing rhythm */
+  --spacing-page: 2rem;
+}
+
+/* Base styles */
+body {
+  font-family: var(--font-sans);
+  color: var(--color-navy);
+  background-color: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Serif headings */
+h1, h2, h3 {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-navy);
+}
+
+/* Subtle link styling */
+a {
+  color: var(--color-navy);
+  text-decoration-color: var(--color-taupe);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.2s ease;
+}
+
+a:hover {
+  text-decoration-color: var(--color-navy);
+}
+
+/* Clean input styling */
+input, select, textarea {
+  font-family: var(--font-sans);
+}
+
+/* Scrollbar styling — minimal */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-taupe);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-neutral-400);
+}

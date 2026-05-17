@@ -1,0 +1,618 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ───────────────────────────────────────────────
+
+enum ProductionStatus {
+  CONFIRMED_INTEREST
+  MEETING_SET
+  DESIGN_IN_PROGRESS
+  DESIGN_APPROVED
+  SAMPLING
+  IN_PRODUCTION
+  MANUFACTURER_PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  ON_HOLD
+  STALE
+}
+
+enum InvoiceStatus {
+  NOT_INVOICED
+  INVOICE_DRAFTED
+  INVOICE_SENT
+  INVOICE_OVERDUE
+  INVOICE_PAID
+  INVOICE_CANCELLED
+}
+
+enum OrderType {
+  NEW
+  REORDER
+}
+
+enum ClientActionType {
+  DESIGN_FEEDBACK
+  DESIGN_APPROVAL
+  SAMPLE_FEEDBACK
+  SIZE_CONFIRMATION
+  PO_SIGNOFF
+  PAYMENT
+  SHIPPING_INFO
+  OTHER
+}
+
+enum ProductType {
+  PAJAMAS
+  SWEATER
+  POLO
+  DRESS
+  ROBE
+  OTHER
+}
+
+enum ClientPipelineStage {
+  PROSPECT
+  SAMPLING
+  ACTIVE
+  INACTIVE
+  CHURNED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  CONFIRMED
+  IN_PRODUCTION
+  SHIPPED
+  RECEIVED
+}
+
+enum CreditNoteStatus {
+  DRAFT
+  ISSUED
+  APPLIED
+}
+
+enum ProductCategory {
+  WOMENS
+  MENS
+  UNISEX
+  CHILDRENS
+  BABY
+}
+
+enum SampleType {
+  INITIAL
+  REVISION
+  FINAL
+}
+
+enum SampleSource {
+  ON_HAND
+  CUSTOM
+}
+
+enum SampleDirection {
+  TO_CLIENT
+  FROM_MANUFACTURER
+}
+
+enum SampleStatus {
+  REQUESTED
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  APPROVED
+  REJECTED
+}
+
+enum ActivityEventType {
+  STATUS_CHANGE
+  INVOICE_CHANGE
+  SAMPLE_EVENT
+  FOLLOW_UP
+  EMAIL_LOGGED
+  NOTE
+  FILE_UPLOADED
+  SYSTEM
+}
+
+enum NotificationType {
+  SAMPLE_SHIPPING_SOON
+  SAMPLE_ARRIVING_TODAY
+  ORDER_SHIPPING_SOON
+  ORDER_SHIPPED
+  ORDER_ARRIVING_TODAY
+  INVOICE_DELIVERY_RESEND
+  INVOICE_REMINDER_30
+  INVOICE_REMINDER_45
+  INVOICE_ESCALATION_60
+  REORDER_CHECKIN
+  SEASONAL_REORDER_REMINDER
+}
+
+enum NotificationStatus {
+  SCHEDULED
+  SENT
+  SKIPPED
+}
+
+// ─── Models ──────────────────────────────────────────────
+
+model Client {
+  id                           String               @id @default(uuid()) @db.Uuid
+  name                         String
+  contactName                  String?               @map("contact_name")
+  contactEmail                 String?               @unique @map("contact_email")
+  contactPhone                 String?               @map("contact_phone")
+  shippingAddress              Json?                 @map("shipping_address")
+  billingAddress               Json?                 @map("billing_address")
+  pipelineStage                ClientPipelineStage   @default(PROSPECT) @map("pipeline_stage")
+  accountManager               String?               @map("account_manager")
+  paymentTerms                 String?               @map("payment_terms")
+  defaultDiscountPct           Float?                @map("default_discount_pct")
+  quickbooksCustomerId         String?               @map("quickbooks_customer_id")
+  deliveryNotificationEnabled  Boolean               @default(true) @map("delivery_notification_enabled")
+  deliveryNotificationEmail    String?               @map("delivery_notification_email")
+  notes                        String?
+  active                       Boolean               @default(true)
+  // Personal/friend clients — orders show up but are excluded from
+  // analytics (revenue, retention, AOV, etc.) so they don't distort metrics.
+  excludeFromStats             Boolean               @default(false) @map("exclude_from_stats")
+  createdAt                    DateTime              @default(now()) @map("created_at")
+  updatedAt                    DateTime              @updatedAt @map("updated_at")
+
+  orders          Order[]
+  clientPricings  ClientPricing[]
+  creditNotes     CreditNote[]
+  activityLogs    ActivityLog[]
+  notifications   NotificationLog[]
+  seasonalPatterns SeasonalPattern[]
+  contentCalendarEntries ContentCalendarEntry[]
+
+  @@map("clients")
+}
+
+model Product {
+  id                      String       @id @default(uuid()) @db.Uuid
+  name                    String
+  productType             ProductType      @map("product_type")
+  category                ProductCategory  @default(UNISEX) @map("category")
+  description             String?
+  baseCost                Float        @map("base_cost")
+  basePrice               Float        @map("base_price")
+  availableSizes          Json         @default("[]") @map("available_sizes")
+  customizableFields      Json?        @map("customizable_fields")
+  manufacturerId          String?      @map("manufacturer_id") @db.Uuid
+  manufacturerSku         String?      @map("manufacturer_sku")
+  moq                     Int          @default(0)
+  estimatedProductionDays Int?         @map("estimated_production_days")
+  estimatedShippingDays   Int?         @map("estimated_shipping_days")
+  landedCostEstimate      Float?       @map("landed_cost_estimate")
+  active                  Boolean      @default(true)
+  notes                   String?
+  createdAt               DateTime     @default(now()) @map("created_at")
+  updatedAt               DateTime     @updatedAt @map("updated_at")
+
+  manufacturer    Manufacturer?    @relation(fields: [manufacturerId], references: [id])
+  clientPricings  ClientPricing[]
+  orderLineItems  OrderLineItem[]
+
+  @@map("products")
+}
+
+model ClientPricing {
+  id          String   @id @default(uuid()) @db.Uuid
+  clientId    String   @map("client_id") @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  customPrice Float    @map("custom_price")
+  customCost  Float?   @map("custom_cost")
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  client  Client  @relation(fields: [clientId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([clientId, productId])
+  @@map("client_pricings")
+}
+
+model Manufacturer {
+  id                  String   @id @default(uuid()) @db.Uuid
+  name                String
+  contactName         String?  @map("contact_name")
+  contactEmail        String?  @map("contact_email")
+  contactPhone        String?  @map("contact_phone")
+  address             Json?
+  country             String?
+  productTypes        Json     @default("[]") @map("product_types")
+  defaultLeadTimeDays Int?     @map("default_lead_time_days")
+  defaultShippingDays Int?     @map("default_shipping_days")
+  paymentTerms        String?  @map("payment_terms")
+  currency            String   @default("USD")
+  notes               String?
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  products           Product[]
+  orders             Order[]
+  purchaseOrders     PurchaseOrder[]
+  manufacturerUsers  ManufacturerUser[]
+
+  @@map("manufacturers")
+}
+
+model ManufacturerUser {
+  id               String    @id @default(uuid()) @db.Uuid
+  manufacturerId   String    @map("manufacturer_id") @db.Uuid
+  email            String    @unique
+  passwordHash     String    @map("password_hash")
+  name             String?
+  inviteToken      String?   @unique @map("invite_token")
+  inviteExpiresAt  DateTime? @map("invite_expires_at")
+  activated        Boolean   @default(false)
+  lastLoginAt      DateTime? @map("last_login_at")
+  active           Boolean   @default(true)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  manufacturer Manufacturer @relation(fields: [manufacturerId], references: [id])
+
+  @@map("manufacturer_users")
+}
+
+model Order {
+  id                    String            @id @default(uuid()) @db.Uuid
+  clientId              String            @map("client_id") @db.Uuid
+  orderNumber           String            @unique @map("order_number")
+  dealName              String?           @map("deal_name")
+  poNumber              String?           @map("po_number")
+  orderType             OrderType         @default(NEW) @map("order_type")
+  originalOrderId       String?           @map("original_order_id") @db.Uuid
+  productionStatus      ProductionStatus  @default(DESIGN_IN_PROGRESS) @map("production_status")
+  invoiceStatus         InvoiceStatus     @default(NOT_INVOICED) @map("invoice_status")
+  clientActionRequired  Boolean           @default(false) @map("client_action_required")
+  clientActionType      ClientActionType? @map("client_action_type")
+  clientActionSince     DateTime?         @map("client_action_since")
+  clientFollowupCount   Int               @default(0) @map("client_followup_count")
+  clientLastFollowup    DateTime?         @map("client_last_followup")
+  clientNextFollowup    DateTime?         @map("client_next_followup")
+  designer              String?
+  dealOwner             String?           @map("deal_owner")
+  designVersion         String?           @map("design_version")
+  designFiles           Json              @default("[]") @map("design_files")
+  manufacturerId        String?           @map("manufacturer_id") @db.Uuid
+  firstContactDate      DateTime?         @map("first_contact_date")
+  orderPlacedDate       DateTime?         @map("order_placed_date")
+  inProductionDate      DateTime?         @map("in_production_date")
+  estimatedShipDate     DateTime?         @map("estimated_ship_date")
+  actualShipDate        DateTime?         @map("actual_ship_date")
+  deliveredDate         DateTime?         @map("delivered_date")
+  invoicedDate          DateTime?         @map("invoiced_date")
+  invoicePaidDate       DateTime?         @map("invoice_paid_date")
+  specialDeadline       DateTime?         @map("special_deadline")
+  specialDeadlineNote   String?           @map("special_deadline_note")
+  // Drop-dead delivery date. Distinct from specialDeadline (which is for
+  // event-tied deadlines like a wedding). This is "latest acceptable
+  // delivery to the client." Triggers weekly reminder emails as the
+  // date approaches (within 21 days), until the order is DELIVERED.
+  deliveryDeadline      DateTime?         @map("delivery_deadline")
+  // Last time we sent a deadline-approaching email about this order.
+  // Used to gate reminders so we send at most once per week.
+  lastDeadlineReminderSent DateTime?      @map("last_deadline_reminder_sent")
+  trackingNumber        String?           @map("tracking_number")
+  shippingCarrier       String?           @map("shipping_carrier")
+  manufacturerOrderRef  String?           @map("manufacturer_order_ref")
+  intakeSource          String            @default("MANUAL") @map("intake_source")
+  notes                 String?
+  active                       Boolean           @default(true)
+  lastCheckinDate              DateTime?         @map("last_checkin_date")
+  reorderDismissed             Boolean           @default(false) @map("reorder_dismissed")
+  isSample                     Boolean           @default(false) @map("is_sample")
+  createdAt                    DateTime          @default(now()) @map("created_at")
+  updatedAt                    DateTime          @updatedAt @map("updated_at")
+
+  client          Client          @relation(fields: [clientId], references: [id])
+  originalOrder   Order?          @relation("Reorders", fields: [originalOrderId], references: [id])
+  reorders        Order[]         @relation("Reorders")
+  manufacturer    Manufacturer?   @relation(fields: [manufacturerId], references: [id])
+  lineItems       OrderLineItem[]
+  financials      OrderFinancials?
+  samples         Sample[]
+  activityLogs    ActivityLog[]
+  creditNotes     CreditNote[]
+  notifications   NotificationLog[]
+
+  // Analytics indexes: date-range filters + per-client cohort queries
+  @@index([orderPlacedDate])
+  @@index([clientId, orderPlacedDate])
+  @@map("orders")
+}
+
+model OrderLineItem {
+  id          String       @id @default(uuid()) @db.Uuid
+  orderId     String       @map("order_id") @db.Uuid
+  productId   String?      @map("product_id") @db.Uuid
+  productType ProductType  @map("product_type")
+  style       String?
+  size        String?
+  trimColor   String?      @map("trim_color")
+  quantity    Int
+  unitCost    Float        @map("unit_cost")
+  unitPrice   Float        @map("unit_price")
+  notes       String?
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+
+  @@map("order_line_items")
+}
+
+model OrderFinancials {
+  id                     String    @id @default(uuid()) @db.Uuid
+  orderId                String    @unique @map("order_id") @db.Uuid
+  manufacturerCostTotal  Float     @default(0) @map("manufacturer_cost_total")
+  manufacturerPaid       Boolean   @default(false) @map("manufacturer_paid")
+  manufacturerPaidDate   DateTime? @map("manufacturer_paid_date")
+  manufacturerPaymentRef String?   @map("manufacturer_payment_ref")
+  manufacturerAmountPaid Float     @default(0) @map("manufacturer_amount_paid")
+  invoiceTotal           Float     @default(0) @map("invoice_total")
+  invoiceSent            Boolean   @default(false) @map("invoice_sent")
+  invoiceSentDate        DateTime? @map("invoice_sent_date")
+  invoiceNumber          String?   @map("invoice_number")
+  quickbooksInvoiceId    String?   @map("quickbooks_invoice_id")
+  // Which QB company this invoice lives in. Null for legacy rows; new rows
+  // get tagged at sync/create time. Needed once you have >1 QB connection
+  // so we can call into the right company when fetching invoice details.
+  quickbooksRealmId      String?   @map("quickbooks_realm_id")
+  invoicePaid            Boolean   @default(false) @map("invoice_paid")
+  invoicePaidDate        DateTime? @map("invoice_paid_date")
+  paymentMethod          String?   @map("payment_method")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Analytics indexes: revenue-over-time, payment-timing, receivables
+  @@index([invoiceSentDate])
+  @@index([invoicePaidDate])
+  @@map("order_financials")
+}
+
+model Sample {
+  id                  String          @id @default(uuid()) @db.Uuid
+  orderId             String          @map("order_id") @db.Uuid
+  sampleType          SampleType      @map("sample_type")
+  sampleSource        SampleSource    @map("sample_source")
+  direction           SampleDirection
+  status              SampleStatus    @default(REQUESTED)
+  requestedDate       DateTime?       @map("requested_date")
+  shippedDate         DateTime?       @map("shipped_date")
+  deliveredDate       DateTime?       @map("delivered_date")
+  trackingNumber      String?         @map("tracking_number")
+  shippingCarrier     String?         @map("shipping_carrier")
+  feedbackNotes       String?         @map("feedback_notes")
+  cost                Float?
+  invoiceSent         Boolean         @default(false) @map("invoice_sent")
+  invoicePaid         Boolean         @default(false) @map("invoice_paid")
+  quickbooksInvoiceId String?         @map("quickbooks_invoice_id")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  order         Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  notifications NotificationLog[]
+
+  @@map("samples")
+}
+
+model PurchaseOrder {
+  id                String              @id @default(uuid()) @db.Uuid
+  poNumber          String              @unique @map("po_number")
+  manufacturerId    String              @map("manufacturer_id") @db.Uuid
+  status            PurchaseOrderStatus @default(DRAFT)
+  orderIds          Json                @default("[]") @map("order_ids")
+  totalUnits        Int                 @default(0) @map("total_units")
+  totalCost         Float               @default(0) @map("total_cost")
+  shippingCost      Float               @default(0) @map("shipping_cost")
+  landedCostTotal   Float               @default(0) @map("landed_cost_total")
+  estimatedReadyDate DateTime?          @map("estimated_ready_date")
+  actualShipDate    DateTime?           @map("actual_ship_date")
+  trackingNumber    String?             @map("tracking_number")
+  shippingCarrier   String?             @map("shipping_carrier")
+  notes             String?
+  active            Boolean             @default(true)
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  manufacturer Manufacturer @relation(fields: [manufacturerId], references: [id])
+
+  @@map("purchase_orders")
+}
+
+model CreditNote {
+  id                  String           @id @default(uuid()) @db.Uuid
+  clientId            String           @map("client_id") @db.Uuid
+  orderId             String?          @map("order_id") @db.Uuid
+  creditNumber        String           @unique @map("credit_number")
+  amount              Float
+  reason              String
+  status              CreditNoteStatus @default(DRAFT)
+  quickbooksCreditId  String?          @map("quickbooks_credit_id")
+  issuedDate          DateTime?        @map("issued_date")
+  notes               String?
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  client Client @relation(fields: [clientId], references: [id])
+  order  Order?  @relation(fields: [orderId], references: [id])
+
+  @@map("credit_notes")
+}
+
+model ActivityLog {
+  id        String            @id @default(uuid()) @db.Uuid
+  orderId   String?           @map("order_id") @db.Uuid
+  clientId  String?           @map("client_id") @db.Uuid
+  eventType ActivityEventType @map("event_type")
+  user      String
+  action    String
+  metadata  Json?
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  order  Order?  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [clientId], references: [id])
+
+  @@map("activity_logs")
+}
+
+model NotificationLog {
+  id               String             @id @default(uuid()) @db.Uuid
+  orderId          String?            @map("order_id") @db.Uuid
+  sampleId         String?            @map("sample_id") @db.Uuid
+  clientId         String             @map("client_id") @db.Uuid
+  notificationType NotificationType   @map("notification_type")
+  status           NotificationStatus @default(SCHEDULED)
+  scheduledFor     DateTime?          @map("scheduled_for")
+  sentAt           DateTime?          @map("sent_at")
+  emailTo          String?            @map("email_to")
+  gmailMessageId   String?            @map("gmail_message_id")
+  skipReason       String?            @map("skip_reason")
+  createdAt        DateTime           @default(now()) @map("created_at")
+
+  order  Order?  @relation(fields: [orderId], references: [id])
+  sample Sample? @relation(fields: [sampleId], references: [id])
+  client Client  @relation(fields: [clientId], references: [id])
+
+  @@map("notification_logs")
+}
+
+model SeasonalPattern {
+  id                   String    @id @default(uuid()) @db.Uuid
+  clientId             String    @map("client_id") @db.Uuid
+  typicalOrderMonth    Int       @map("typical_order_month")
+  productType          ProductType? @map("product_type")
+  lastOrderId          String?   @map("last_order_id") @db.Uuid
+  lastOrderDate        DateTime? @map("last_order_date")
+  avgOrderValue        Float?    @map("avg_order_value")
+  reminderSentThisYear Boolean   @default(false) @map("reminder_sent_this_year")
+  notes                String?
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  client Client @relation(fields: [clientId], references: [id])
+
+  @@map("seasonal_patterns")
+}
+
+// Singleton-ish: stores hello@sleepysaturday.com's Gmail OAuth tokens
+// so the deadline-reminder cron can send email without a logged-in user.
+// Refresh token is persisted (long-lived); access token is refreshed
+// on demand. One row per email address — cron picks the hello@ one.
+model GmailServiceAuth {
+  id                    String   @id @default(uuid()) @db.Uuid
+  email                 String   @unique
+  accessToken           String   @map("access_token")
+  refreshToken          String   @map("refresh_token")
+  accessTokenExpiresAt  DateTime @map("access_token_expires_at")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("gmail_service_auth")
+}
+
+model QuickBooksAuth {
+  id                    String   @id @default(uuid()) @db.Uuid
+  realmId               String   @unique @map("realm_id")
+  accessToken           String   @map("access_token")
+  refreshToken          String   @map("refresh_token")
+  accessTokenExpiresAt  DateTime @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime @map("refresh_token_expires_at")
+  // Multi-connection support — Maddie's switching banks/QB companies.
+  // isPrimary: writes (new invoices) target this connection.
+  // readOnly:  we still sync FROM it but never write TO it. Safer than
+  //            relying on isPrimary alone; lets you keep an old QB
+  //            company around purely to read its outstanding invoices.
+  // active:    soft-delete flag. Inactive connections are skipped entirely.
+  // label:     human-friendly UI label ("Old Chase account", "New Citizens
+  //            account", etc.)
+  isPrimary             Boolean  @default(false) @map("is_primary")
+  readOnly              Boolean  @default(false) @map("read_only")
+  active                Boolean  @default(true)
+  label                 String?
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("quickbooks_auth")
+}
+
+// ─── Content Calendar ───────────────────────────────────
+
+enum ContentType {
+  SOCIAL_MEDIA
+  BLOG_POST
+  EMAIL_CAMPAIGN
+  NEWSLETTER
+  PRODUCT_LAUNCH
+  PROMOTION
+  EVENT
+  PARTNERSHIP
+  OUT_OF_OFFICE
+  OTHER
+}
+
+enum ContentStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  CANCELLED
+}
+
+model ContentCalendarEntry {
+  id          String        @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  startDate   DateTime      @map("start_date") @db.Date
+  endDate     DateTime?     @map("end_date") @db.Date
+  startTime   String?       @map("start_time")
+  endTime     String?       @map("end_time")
+  contentType ContentType   @map("content_type")
+  status      ContentStatus @default(DRAFT)
+  clientId    String?       @map("client_id") @db.Uuid
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  client Client? @relation(fields: [clientId], references: [id])
+
+  @@map("content_calendar_entries")
+}
+
+// ─── Family Ledger ────────────────────────────────────────────
+// Tracks money lent to Maddie by investors to bridge working-capital
+// gaps (pajama production takes ~60 days, plus ~30 day payment terms).
+// One row per LOAN or REPAYMENT. Balance = SUM(LOAN) - SUM(REPAYMENT).
+// No lender attribution (investors are treated as one party) and no purpose
+// notes (intentional — keeps the ledger simple, not transactional).
+
+enum LedgerEntryType {
+  LOAN
+  REPAYMENT
+}
+
+model InvestorLoan {
+  id        String          @id @default(uuid()) @db.Uuid
+  type      LedgerEntryType
+  amountUsd Float           @map("amount_usd")
+  entryDate DateTime        @map("entry_date")
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  @@index([entryDate])
+  @@map("investor_loans")
+}
